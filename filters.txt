@@ -1,0 +1,97 @@
+// filters.js
+// 每一種「看法」的設定：模擬矩陣、模糊、飽和度、說明文字
+//
+// 色盲模擬矩陣來源：
+//   Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009).
+//   A Physiologically-based Model for Simulation of Color Vision Deficiency.
+//   IEEE Transactions on Visualization and Computer Graphics, 15(6), 1291–1298.
+// 這裡用論文表格中「嚴重度 1.0」（完全二色視覺）的矩陣
+// 矩陣要乘在「線性 RGB」上（shader 裡會先把 sRGB 轉成線性再乘）
+// 藍色盲（tritanopia）在 Machado 模型裡比較不準，Brettel 1997 的方法會更接近，教學示意夠用
+//
+// 寫法：一列一列（row-major），和論文表格同一個順序
+// 傳進 shader 前會轉置成 column-major（見 sketch.js 的 toColumnMajor）
+
+const MATRICES = {
+  normal: [
+    1, 0, 0,
+    0, 1, 0,
+    0, 0, 1,
+  ],
+  // 紅色盲 protanopia（少了 L 錐細胞）
+  protan: [
+     0.152286, 1.052583, -0.204868,
+     0.114503, 0.786281,  0.099216,
+    -0.003882, -0.048116, 1.051998,
+  ],
+  // 綠色盲 deuteranopia（少了 M 錐細胞）
+  deutan: [
+     0.367322, 0.860646, -0.227968,
+     0.280085, 0.672501,  0.047413,
+    -0.011820, 0.042940,  0.968881,
+  ],
+  // 藍色盲 tritanopia（少了 S 錐細胞）
+  tritan: [
+     1.255528, -0.076749, -0.178779,
+    -0.078411,  0.930809,  0.147602,
+     0.004733,  0.691367,  0.303900,
+  ],
+};
+
+// 狗和貓：
+// 狗和貓都只有兩種錐細胞（二色視覺），大致分得出藍和黃，分不太出紅和綠
+// 這裡借用人類綠色盲的矩陣當近似，再加上模糊和降低飽和度，只是「大概的感覺」，不是精確模擬
+// 參考：Neitz, Geist & Jacobs (1989) 狗的色覺；Miller & Murphy (1995) 狗的視力約 20/75
+// 貓的視力常見說法約 20/100 到 20/200，顏色感覺也比狗更淡
+//
+// blur：模糊程度，單位是「畫面短邊的比例」，0 代表不模糊
+// sat：飽和度，1 是原本，越小越灰
+const MODES = [
+  {
+    id: 'normal', label: '正常', matrix: MATRICES.normal, blur: 0, sat: 1,
+    desc: '一般人看到的顏色，可以拿來和其他模式比較',
+  },
+  {
+    id: 'protan', label: '紅色盲', matrix: MATRICES.protan, blur: 0, sat: 1,
+    desc: '分不出紅和綠，紅色看起來會偏暗、偏咖啡色',
+  },
+  {
+    id: 'deutan', label: '綠色盲', matrix: MATRICES.deutan, blur: 0, sat: 1,
+    desc: '最常見的色盲類型，紅和綠很難分辨，常看成黃褐色',
+  },
+  {
+    id: 'tritan', label: '藍色盲', matrix: MATRICES.tritan, blur: 0, sat: 1,
+    desc: '很少見，藍和綠、黃和粉紅容易搞混',
+  },
+  {
+    id: 'dog', label: '狗狗', matrix: MATRICES.deutan, blur: 0.004, sat: 0.85,
+    desc: '大致像紅綠色盲，看得出藍和黃，畫面也比人模糊（示意）',
+  },
+  {
+    id: 'cat', label: '貓咪', matrix: MATRICES.deutan, blur: 0.007, sat: 0.6,
+    desc: '顏色更淡、更模糊，主要分得出藍和黃綠（示意）',
+  },
+];
+
+// 按鈕上的小色點：讓每個模式先「預覽」紅、綠、藍、黃看起來的樣子
+const SWATCH_COLORS = ['#e53935', '#43a047', '#1e88e5', '#fdd835'];
+
+// ---- 給按鈕色點用的小工具（和 shader 裡的算法一樣） ----
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function linearToSrgb(c) {
+  c = Math.min(1, Math.max(0, c));
+  return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
+function simulateHex(hex, mode, strength = 1) {
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => srgbToLinear(v / 255));
+  const m = mode.matrix;
+  let sim = [0, 1, 2].map(r =>
+    Math.min(1, Math.max(0, m[r * 3] * rgb[0] + m[r * 3 + 1] * rgb[1] + m[r * 3 + 2] * rgb[2])));
+  const y = 0.2126 * sim[0] + 0.7152 * sim[1] + 0.0722 * sim[2];
+  sim = sim.map(v => y + (v - y) * mode.sat);
+  const out = rgb.map((v, i) => v + (sim[i] - v) * strength);
+  return 'rgb(' + out.map(v => Math.round(linearToSrgb(v) * 255)).join(',') + ')';
+}

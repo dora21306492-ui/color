@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>色盲體驗相機</title>
+<meta name="claude:search" content="A phone camera page that shows the live view the way people with red, green or blue colour blindness, dogs or cats might see it. Pick a mode with big buttons, drag a split line to compare with normal vision, or use a photo or a built-in dot test chart. Dark camera-app look, similar to a colour vision simulator or dog-vision filter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>色盲體驗相機</h1>
+    <span id="srcLabel">測試圖</span>
+  </header>
+
+  <div id="stage">
+    <div id="tagL" class="tag" hidden>正常</div>
+    <div id="tagR" class="tag" hidden>綠色盲</div>
+    <div id="msg" role="status" hidden></div>
+  </div>
+
+  <section id="panel">
+    <p id="desc"></p>
+    <div id="modes"></div>
+
+    <div id="strengthRow">
+      <label for="strength">程度</label>
+      <input id="strength" type="range" min="0" max="100" step="5" value="100">
+      <output id="strengthOut">100%</output>
+    </div>
+
+    <div id="tools">
+      <button type="button" id="btnCam" aria-pressed="false">開鏡頭</button>
+      <button type="button" id="btnCompare" aria-pressed="false">左右對照</button>
+      <button type="button" id="btnPause" disabled>暫停</button>
+      <button type="button" id="btnFlip" disabled>換鏡頭</button>
+      <label class="btn" for="photo">拍照／選照片</label>
+      <input id="photo" type="file" accept="image/*">
+      <button type="button" id="btnTest">測試圖</button>
+    </div>
+  </section>
+</main>
+
+<video id="camvideo" playsinline muted></video>
+
+<script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
+<script src="filters.js"></script>
+<script src="shaders.js"></script>
+<script src="sketch.js"></script>
+</body>
+</html>

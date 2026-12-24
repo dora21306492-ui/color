@@ -1,0 +1,375 @@
+// sketch.js
+// p5.js 主程式：開鏡頭、切換模式、把畫面丟給 shader
+// 需要先載入 p5.js、filters.js、shaders.js（見 index.html）
+
+let sh;                 // shader
+let source = null;      // 目前顯示的來源（鏡頭或圖片）
+let sourceIsCamera = false;
+let testImg = null;     // 程式畫出來的測試圖
+let photoImg = null;    // 使用者拍的或選的照片
+
+const cam = { stream: null, video: null, el: null, facing: 'environment', paused: false };
+const state = { mode: 'normal', strength: 100, compare: false, split: 0.5 };
+
+const BG = [0.055, 0.059, 0.071]; // 和 style.css 的 --bg 一樣
+
+// ---------- p5 ----------
+
+function setup() {
+  const stage = document.getElementById('stage');
+  pixelDensity(1); // 手機上用 1 比較順
+  const c = createCanvas(stage.clientWidth, stage.clientHeight, WEBGL);
+  c.parent(stage);
+  c.id('view');
+  noStroke();
+  sh = createShader(VERT, FRAG);
+
+  testImg = makeTestImage();
+  useImage(testImg, '測試圖');
+
+  buildModeButtons();
+  bindTools();
+  bindCompareDrag(c.elt);
+  new ResizeObserver(() => resizeCanvas(stage.clientWidth, stage.clientHeight)).observe(stage);
+
+  restoreState();
+  setMode(state.mode);
+  setCompare(state.compare);
+  showMsg('按「開鏡頭」就能用手機鏡頭即時體驗，也可以先看這張測試圖', 6000);
+}
+
+function draw() {
+  if (!source) return;
+
+  let srcW, srcH;
+  if (sourceIsCamera) {
+    const v = cam.video;
+    if (!v.videoWidth) { background(14, 15, 18); return; }
+    // 手機轉橫轉直時，鏡頭畫面尺寸會變
+    if (v.width !== v.videoWidth || v.height !== v.videoHeight) {
+      v.width = v.videoWidth;
+      v.height = v.videoHeight;
+    }
+    cam.el.width = srcW = v.videoWidth;
+    cam.el.height = srcH = v.videoHeight;
+  } else {
+    srcW = source.width;
+    srcH = source.height;
+  }
+
+  const mode = currentMode();
+  const k = (srcW / srcH) / (width / height);
+  // 鏡頭：填滿畫面（裁掉多的）；圖片：完整顯示（旁邊留底色）
+  let scale;
+  if (sourceIsCamera) scale = k > 1 ? [1 / k, 1] : [1, k];
+  else scale = k > 1 ? [1, k] : [1 / k, 1];
+
+  const blurPx = mode.blur * Math.min(srcW, srcH);
+
+  shader(sh);
+  sh.setUniform('uTex', source);
+  sh.setUniform('uMat', toColumnMajor(mode.matrix));
+  sh.setUniform('uStrength', mode.id === 'normal' ? 0 : state.strength / 100);
+  sh.setUniform('uSat', mode.sat);
+  sh.setUniform('uBlur', [blurPx / srcW, blurPx / srcH]);
+  sh.setUniform('uScale', scale);
+  sh.setUniform('uMirror', sourceIsCamera && cam.facing === 'user' ? 1 : 0);
+  sh.setUniform('uSplit', state.compare ? state.split : -1);
+  sh.setUniform('uLineW', 1.5 / width);
+  sh.setUniform('uBg', BG);
+  rect(0, 0, width, height);
+}
+
+// GLSL 的 mat3 是一欄一欄存的，所以要轉置
+function toColumnMajor(m) {
+  return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+}
+
+function currentMode() {
+  return MODES.find(m => m.id === state.mode) || MODES[0];
+}
+
+// ---------- 鏡頭 ----------
+
+async function startCamera() {
+  if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    showMsg('這個網址不能開鏡頭，要用 https 開（例如 GitHub Pages）\n可以先用「拍照／選照片」');
+    return;
+  }
+  stopCamera();
+  showMsg('正在開鏡頭…');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: cam.facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    const v = cam.video || document.getElementById('camvideo');
+    v.muted = true;
+    v.setAttribute('playsinline', '');
+    v.srcObject = stream;
+    await v.play();
+    if (!v.videoWidth) await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
+    v.width = v.videoWidth;
+    v.height = v.videoHeight;
+
+    cam.stream = stream;
+    cam.video = v;
+    cam.el = wrapVideo(v);
+    cam.paused = false;
+    source = cam.el;
+    sourceIsCamera = true;
+    setLabel(cam.facing === 'user' ? '前鏡頭' : '後鏡頭');
+    updateToolStates();
+    hideMsg();
+  } catch (err) {
+    console.error(err);
+    const tips = {
+      NotAllowedError: '沒有拿到相機權限\n請在瀏覽器允許相機；在 Claude 的預覽頁裡也不能開鏡頭，要放到 GitHub Pages',
+      NotFoundError: '找不到相機',
+      NotReadableError: '相機正在被別的 App 使用，關掉後再試一次',
+      OverconstrainedError: '這支手機沒有這個鏡頭，換一個試試',
+    };
+    showMsg((tips[err.name] || '鏡頭開不起來') + '\n可以先用「拍照／選照片」或測試圖');
+    useImage(photoImg || testImg, photoImg ? '照片' : '測試圖');
+  }
+}
+
+function stopCamera() {
+  if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+  cam.stream = null;
+  if (cam.video) cam.video.srcObject = null;
+}
+
+// 把 <video> 包成 p5.Element 交給 shader
+// 這樣 p5 會直接把影片上傳到 GPU，不會每一格先畫到 2D 畫布，手機上比較順
+// （用 createCapture 也可以，但它會多做一次 2D 複製，而且拿不到「沒權限」的錯誤）
+function wrapVideo(video) {
+  const el = new p5.Element(video);
+  el.setModified = () => {}; // p5 的貼圖程式會呼叫它，p5.Element 本身沒有
+  el.width = video.videoWidth;
+  el.height = video.videoHeight;
+  return el;
+}
+
+function togglePause() {
+  if (!sourceIsCamera || !cam.video) return;
+  cam.paused = !cam.paused;
+  if (cam.paused) cam.video.pause(); else cam.video.play();
+  updateToolStates();
+}
+
+function flipCamera() {
+  cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+  startCamera();
+}
+
+// ---------- 圖片 ----------
+
+function useImage(img, label) {
+  if (!img) return;
+  stopCamera();
+  source = img;
+  sourceIsCamera = false;
+  setLabel(label);
+  updateToolStates();
+}
+
+function loadPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  loadImage(url, img => {
+    URL.revokeObjectURL(url);
+    // 手機照片很大，縮小一點，GPU 才吃得下也比較省電
+    const maxSide = 1600;
+    if (Math.max(img.width, img.height) > maxSide) {
+      if (img.width >= img.height) img.resize(maxSide, 0); else img.resize(0, maxSide);
+    }
+    photoImg = img;
+    useImage(photoImg, '照片');
+    hideMsg();
+  }, () => showMsg('這張照片讀不出來，換一張試試'));
+}
+
+// 程式畫的測試圖：上面是色點圖（類似色盲檢查圖的示意），下面是色票和彩虹條
+function makeTestImage() {
+  const W = 900, H = 1200;
+  const g = createGraphics(W, H);
+  g.pixelDensity(1);
+  g.background('#f4f1ea');
+  g.textFont('"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif');
+  g.textAlign(CENTER, CENTER);
+  g.noStroke();
+
+  g.fill('#22232a');
+  g.textStyle(BOLD);
+  g.textSize(46);
+  g.text('色覺測試圖', W / 2, 70);
+
+  // 先在另一張圖上寫數字，當作遮罩
+  const cx = W / 2, cy = 450, R = 320;
+  const mask = createGraphics(W, H);
+  mask.pixelDensity(1);
+  mask.background(0);
+  mask.fill(255);
+  mask.textAlign(CENTER, CENTER);
+  mask.textStyle(BOLD);
+  mask.textSize(420);
+  mask.text('5', cx, cy + 20);
+  mask.loadPixels();
+
+  const fg = ['#d9784a', '#e08a55', '#cf6a3c', '#e3955f', '#d27d4f'];
+  const bgc = ['#9aa75a', '#8f9d4f', '#a8b06a', '#b3a95e', '#7f9a55', '#a3a254'];
+  randomSeed(7);
+  const dots = [];
+  for (let i = 0; i < 9000 && dots.length < 1500; i++) {
+    const r = random(6, 15);
+    const a = random(TWO_PI), d = sqrt(random()) * (R - r);
+    const x = cx + cos(a) * d, y = cy + sin(a) * d;
+    let ok = true;
+    for (const o of dots) {
+      if ((o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r + 2) ** 2) { ok = false; break; }
+    }
+    if (!ok) continue;
+    dots.push({ x, y, r });
+    const inside = mask.pixels[(Math.round(y) * W + Math.round(x)) * 4] > 128;
+    g.fill(random(inside ? fg : bgc));
+    g.circle(x, y, r * 2);
+  }
+  mask.remove();
+
+  // 色票
+  const names = ['紅', '橙', '黃', '綠', '青', '藍', '紫'];
+  const cols = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa'];
+  const step = W / (names.length + 1);
+  g.textStyle(NORMAL);
+  g.textSize(30);
+  names.forEach((n, i) => {
+    const x = step * (i + 1);
+    g.fill(cols[i]);
+    g.circle(x, 860, 86);
+    g.fill('#22232a');
+    g.text(n, x, 930);
+  });
+
+  // 彩虹條
+  g.colorMode(HSB, 360, 100, 100);
+  for (let x = 60; x < W - 60; x++) {
+    g.fill(map(x, 60, W - 60, 0, 330), 85, 95);
+    g.rect(x, 990, 1.5, 90);
+  }
+  g.colorMode(RGB, 255);
+
+  g.fill('#6b6c73');
+  g.textSize(24);
+  g.text('示意用，不能當正式的色盲檢查', W / 2, 1130);
+
+  const img = g.get(); // 轉成 p5.Image，GPU 只需要上傳一次
+  g.remove();
+  return img;
+}
+
+// ---------- 介面 ----------
+
+function buildModeButtons() {
+  const box = document.getElementById('modes');
+  box.innerHTML = MODES.map(m => `
+    <button type="button" class="mode" data-id="${m.id}" aria-pressed="false">
+      <span class="name">${m.label}</span>
+      <span class="dots">${SWATCH_COLORS.map(c => `<i style="background:${simulateHex(c, m)}"></i>`).join('')}</span>
+    </button>`).join('');
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.mode');
+    if (b) setMode(b.dataset.id);
+  });
+}
+
+function setMode(id) {
+  state.mode = id;
+  const mode = currentMode();
+  document.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  document.getElementById('desc').textContent = mode.desc;
+  document.getElementById('tagR').textContent = mode.label;
+  document.getElementById('strengthRow').hidden = id === 'normal';
+}
+
+function setCompare(on) {
+  state.compare = on;
+  document.getElementById('btnCompare').setAttribute('aria-pressed', String(on));
+  document.getElementById('tagL').hidden = !on;
+  document.getElementById('tagR').hidden = !on;
+}
+
+function bindTools() {
+  document.getElementById('btnCam').addEventListener('click', startCamera);
+  document.getElementById('btnFlip').addEventListener('click', flipCamera);
+  document.getElementById('btnPause').addEventListener('click', togglePause);
+  document.getElementById('btnCompare').addEventListener('click', () => setCompare(!state.compare));
+  document.getElementById('btnTest').addEventListener('click', () => { useImage(testImg, '測試圖'); hideMsg(); });
+  document.getElementById('photo').addEventListener('change', e => {
+    loadPhoto(e.target.files[0]);
+    e.target.value = '';
+  });
+  const s = document.getElementById('strength');
+  const out = document.getElementById('strengthOut');
+  s.value = state.strength;
+  const onStrength = () => {
+    state.strength = Number(s.value);
+    out.textContent = state.strength + '%';
+  };
+  s.addEventListener('input', onStrength);
+  onStrength();
+}
+
+function updateToolStates() {
+  document.getElementById('btnFlip').disabled = !sourceIsCamera;
+  const p = document.getElementById('btnPause');
+  p.disabled = !sourceIsCamera;
+  p.textContent = cam.paused ? '繼續' : '暫停';
+  document.getElementById('btnCam').setAttribute('aria-pressed', String(sourceIsCamera));
+}
+
+// 對照模式下，在畫面上拖曳可以移動分隔線
+function bindCompareDrag(canvasEl) {
+  let dragging = false;
+  const move = e => {
+    if (!state.compare || !dragging) return;
+    const r = canvasEl.getBoundingClientRect();
+    state.split = Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width));
+    document.getElementById('stage').style.setProperty('--split', state.split * 100 + '%');
+  };
+  canvasEl.addEventListener('pointerdown', e => { dragging = true; canvasEl.setPointerCapture(e.pointerId); move(e); });
+  canvasEl.addEventListener('pointermove', move);
+  canvasEl.addEventListener('pointerup', () => { dragging = false; });
+  canvasEl.addEventListener('pointercancel', () => { dragging = false; });
+}
+
+function setLabel(t) {
+  document.getElementById('srcLabel').textContent = t;
+}
+
+let msgTimer;
+function showMsg(text, ms) {
+  const m = document.getElementById('msg');
+  m.textContent = text;
+  m.hidden = false;
+  clearTimeout(msgTimer);
+  if (ms) msgTimer = setTimeout(hideMsg, ms);
+}
+function hideMsg() {
+  document.getElementById('msg').hidden = true;
+}
+
+// 在 Claude 預覽裡改版時保留目前的選擇（在 GitHub Pages 上不會用到）
+function restoreState() {
+  const hot = window.claude && window.claude.hot;
+  if (!hot) return;
+  hot.snapshot(() => ({ mode: state.mode, strength: state.strength, compare: state.compare }));
+  const d = hot.data || {};
+  if (d.mode) state.mode = d.mode;
+  if (typeof d.strength === 'number') {
+    state.strength = d.strength;
+    document.getElementById('strength').value = d.strength;
+    document.getElementById('strengthOut').textContent = d.strength + '%';
+  }
+  if (typeof d.compare === 'boolean') state.compare = d.compare;
+}

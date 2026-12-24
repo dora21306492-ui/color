@@ -1,0 +1,158 @@
+/* style.css：介面樣式（深色相機風格） */
+:root {
+  color-scheme: dark;
+  --bg: #0e0f12;
+  --panel: #17181d;
+  --line: #2a2c33;
+  --ink: #f2f2f0;
+  --muted: #a5a7ad;
+  --accent: #ffd23f; /* 黃色：人和狗貓都看得到的顏色 */
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh; /* 舊瀏覽器 */
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+}
+h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+#srcLabel {
+  font-size: 13px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+/* 畫面區 */
+#stage { position: relative; flex: 1; overflow: hidden; background: var(--bg); }
+#stage canvas { display: block; touch-action: none; }
+.tag {
+  position: absolute;
+  top: 10px;
+  z-index: 2;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .6);
+  font-size: 13px;
+  pointer-events: none;
+}
+#tagL { left: 10px; }
+#tagR { right: 10px; color: var(--accent); }
+#msg {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(92%, 420px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(23, 24, 29, .92);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* 下方控制區 */
+#panel {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 10px;
+}
+#desc { margin: 0; min-height: 3em; font-size: 15px; color: var(--muted); }
+
+#modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mode {
+  min-height: 60px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: #202229;
+  color: var(--ink);
+  font: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.mode .name { font-size: 17px; font-weight: 700; }
+.mode .dots { display: flex; gap: 4px; }
+.mode .dots i { width: 12px; height: 12px; border-radius: 50%; }
+.mode[aria-pressed="true"] { border-color: var(--accent); background: #2b2816; }
+
+#strengthRow { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+#strengthRow[hidden] { display: none; }
+#strength { flex: 1; accent-color: var(--accent); height: 32px; }
+#strengthOut { width: 3.2em; text-align: right; color: var(--muted); }
+
+#tools {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+#tools button, #tools .btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #202229;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+#tools [aria-pressed="true"] { background: var(--accent); color: #17181d; border-color: var(--accent); }
+#tools button:disabled { opacity: .4; cursor: default; }
+#photo { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* 藏起來的鏡頭影片（不能用 display:none，iPhone 會停止播放） */
+#camvideo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 寬螢幕（電腦）：控制區放右邊 */
+@media (min-width: 900px) and (orientation: landscape) {
+  #app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; }
+  header { grid-column: 1 / -1; }
+  #panel { border-top: 0; border-left: 1px solid var(--line); align-content: start; }
+  #tools { flex-wrap: wrap; overflow: visible; }
+}

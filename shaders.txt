@@ -1,0 +1,94 @@
+// shaders.js
+// 在 GPU 上一次處理整個畫面，手機才跑得順
+// 用字串放在 JS 裡，這樣直接開 index.html 也讀得到（不用 loadShader 另外抓檔案）
+
+const VERT = `
+attribute vec3 aPosition;
+attribute vec2 aTexCoord;
+varying vec2 vTexCoord;
+
+void main() {
+  // p5 的 rect 給的是 0~1 的座標，轉成 -1~1 鋪滿整個畫布
+  vec4 p = vec4(aPosition, 1.0);
+  p.xy = p.xy * 2.0 - 1.0;
+  gl_Position = p;
+  // 上下翻轉，讓圖片和鏡頭畫面是正的
+  vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);
+}
+`;
+
+const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+varying vec2 vTexCoord;
+
+uniform sampler2D uTex;   // 鏡頭畫面或圖片
+uniform mat3 uMat;        // 色覺模擬矩陣（線性 RGB）
+uniform float uStrength;  // 0 = 正常，1 = 完全套用
+uniform float uSat;       // 飽和度
+uniform vec2 uBlur;       // 模糊一步的距離（貼圖座標），0 代表不模糊
+uniform vec2 uScale;      // 讓畫面填滿或完整顯示的縮放
+uniform float uMirror;    // 前鏡頭要左右鏡像
+uniform float uSplit;     // 左右對照的分隔位置，-1 代表不對照
+uniform float uLineW;     // 分隔線寬度
+uniform vec3 uBg;         // 圖片外面的底色
+
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 toSRGB(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
+vec3 sampleBlur(vec2 t) {
+  vec2 dx = vec2(uBlur.x, 0.0);
+  vec2 dy = vec2(0.0, uBlur.y);
+  vec3 s = texture2D(uTex, t).rgb * 4.0;
+  s += (texture2D(uTex, t + dx).rgb + texture2D(uTex, t - dx).rgb
+      + texture2D(uTex, t + dy).rgb + texture2D(uTex, t - dy).rgb) * 2.0;
+  s += texture2D(uTex, t + dx + dy).rgb + texture2D(uTex, t - dx - dy).rgb
+     + texture2D(uTex, t + dx - dy).rgb + texture2D(uTex, t - dx + dy).rgb;
+  s += texture2D(uTex, t + 2.0 * dx).rgb + texture2D(uTex, t - 2.0 * dx).rgb
+     + texture2D(uTex, t + 2.0 * dy).rgb + texture2D(uTex, t - 2.0 * dy).rgb;
+  return s / 20.0;
+}
+
+void main() {
+  vec2 uv = vTexCoord;
+  vec2 src = uv;
+  if (uMirror > 0.5) src.x = 1.0 - src.x;
+  vec2 t = (src - 0.5) * uScale + 0.5;
+
+  if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) {
+    gl_FragColor = vec4(uBg, 1.0);
+    return;
+  }
+
+  vec3 orig = texture2D(uTex, t).rgb;
+
+  // 左右對照：左邊原本，右邊模擬
+  if (uSplit >= 0.0) {
+    if (abs(uv.x - uSplit) < uLineW) {
+      gl_FragColor = vec4(1.0, 0.82, 0.25, 1.0);
+      return;
+    }
+    if (uv.x < uSplit) {
+      gl_FragColor = vec4(orig, 1.0);
+      return;
+    }
+  }
+
+  vec3 c = uBlur.x > 0.0 ? sampleBlur(t) : orig;
+  vec3 sim = clamp(uMat * toLinear(c), 0.0, 1.0);
+  float y = dot(sim, vec3(0.2126, 0.7152, 0.0722));
+  sim = mix(vec3(y), sim, uSat);
+
+  vec3 outLin = mix(toLinear(orig), sim, uStrength);
+  gl_FragColor = vec4(toSRGB(outLin), 1.0);
+}
+`;
