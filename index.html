@@ -8,7 +8,167 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<style>
+/* style.css：介面樣式（深色相機風格） */
+:root {
+  color-scheme: dark;
+  --bg: #0e0f12;
+  --panel: #17181d;
+  --line: #2a2c33;
+  --ink: #f2f2f0;
+  --muted: #a5a7ad;
+  --accent: #ffd23f; /* 黃色：人和狗貓都看得到的顏色 */
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh; /* 舊瀏覽器 */
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+}
+h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+#srcLabel {
+  font-size: 13px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+/* 畫面區 */
+#stage { position: relative; flex: 1; overflow: hidden; background: var(--bg); }
+#stage canvas { display: block; touch-action: none; }
+.tag {
+  position: absolute;
+  top: 10px;
+  z-index: 2;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .6);
+  font-size: 13px;
+  pointer-events: none;
+}
+#tagL { left: 10px; }
+#tagR { right: 10px; color: var(--accent); }
+#msg {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(92%, 420px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(23, 24, 29, .92);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* 下方控制區 */
+#panel {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 10px;
+}
+#desc { margin: 0; min-height: 3em; font-size: 15px; color: var(--muted); }
+
+#modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mode {
+  min-height: 60px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: #202229;
+  color: var(--ink);
+  font: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.mode .name { font-size: 17px; font-weight: 700; }
+.mode .dots { display: flex; gap: 4px; }
+.mode .dots i { width: 12px; height: 12px; border-radius: 50%; }
+.mode[aria-pressed="true"] { border-color: var(--accent); background: #2b2816; }
+
+#strengthRow { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+#strengthRow[hidden] { display: none; }
+#strength { flex: 1; accent-color: var(--accent); height: 32px; }
+#strengthOut { width: 3.2em; text-align: right; color: var(--muted); }
+
+#tools {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+#tools button, #tools .btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #202229;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+#tools [aria-pressed="true"] { background: var(--accent); color: #17181d; border-color: var(--accent); }
+#tools button:disabled { opacity: .4; cursor: default; }
+#photo { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* 藏起來的鏡頭影片（不能用 display:none，iPhone 會停止播放） */
+#camvideo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 寬螢幕（電腦）：控制區放右邊 */
+@media (min-width: 900px) and (orientation: landscape) {
+  #app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; }
+  header { grid-column: 1 / -1; }
+  #panel { border-top: 0; border-left: 1px solid var(--line); align-content: start; }
+  #tools { flex-wrap: wrap; overflow: visible; }
+}
+
+</style>
 </head>
 <body>
 <main id="app">
@@ -48,8 +208,580 @@
 <video id="camvideo" playsinline muted></video>
 
 <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
-<script src="filters.js"></script>
-<script src="shaders.js"></script>
-<script src="sketch.js"></script>
+<script>
+// filters.js
+// 每一種「看法」的設定：模擬矩陣、模糊、飽和度、說明文字
+//
+// 色盲模擬矩陣來源：
+//   Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009).
+//   A Physiologically-based Model for Simulation of Color Vision Deficiency.
+//   IEEE Transactions on Visualization and Computer Graphics, 15(6), 1291–1298.
+// 這裡用論文表格中「嚴重度 1.0」（完全二色視覺）的矩陣
+// 矩陣要乘在「線性 RGB」上（shader 裡會先把 sRGB 轉成線性再乘）
+// 藍色盲（tritanopia）在 Machado 模型裡比較不準，Brettel 1997 的方法會更接近，教學示意夠用
+//
+// 寫法：一列一列（row-major），和論文表格同一個順序
+// 傳進 shader 前會轉置成 column-major（見 sketch.js 的 toColumnMajor）
+
+const MATRICES = {
+  normal: [
+    1, 0, 0,
+    0, 1, 0,
+    0, 0, 1,
+  ],
+  // 紅色盲 protanopia（少了 L 錐細胞）
+  protan: [
+     0.152286, 1.052583, -0.204868,
+     0.114503, 0.786281,  0.099216,
+    -0.003882, -0.048116, 1.051998,
+  ],
+  // 綠色盲 deuteranopia（少了 M 錐細胞）
+  deutan: [
+     0.367322, 0.860646, -0.227968,
+     0.280085, 0.672501,  0.047413,
+    -0.011820, 0.042940,  0.968881,
+  ],
+  // 藍色盲 tritanopia（少了 S 錐細胞）
+  tritan: [
+     1.255528, -0.076749, -0.178779,
+    -0.078411,  0.930809,  0.147602,
+     0.004733,  0.691367,  0.303900,
+  ],
+};
+
+// 狗和貓：
+// 狗和貓都只有兩種錐細胞（二色視覺），大致分得出藍和黃，分不太出紅和綠
+// 這裡借用人類綠色盲的矩陣當近似，再加上模糊和降低飽和度，只是「大概的感覺」，不是精確模擬
+// 參考：Neitz, Geist & Jacobs (1989) 狗的色覺；Miller & Murphy (1995) 狗的視力約 20/75
+// 貓的視力常見說法約 20/100 到 20/200，顏色感覺也比狗更淡
+//
+// blur：模糊程度，單位是「畫面短邊的比例」，0 代表不模糊
+// sat：飽和度，1 是原本，越小越灰
+const MODES = [
+  {
+    id: 'normal', label: '正常', matrix: MATRICES.normal, blur: 0, sat: 1,
+    desc: '一般人看到的顏色，可以拿來和其他模式比較',
+  },
+  {
+    id: 'protan', label: '紅色盲', matrix: MATRICES.protan, blur: 0, sat: 1,
+    desc: '分不出紅和綠，紅色看起來會偏暗、偏咖啡色',
+  },
+  {
+    id: 'deutan', label: '綠色盲', matrix: MATRICES.deutan, blur: 0, sat: 1,
+    desc: '最常見的色盲類型，紅和綠很難分辨，常看成黃褐色',
+  },
+  {
+    id: 'tritan', label: '藍色盲', matrix: MATRICES.tritan, blur: 0, sat: 1,
+    desc: '很少見，藍和綠、黃和粉紅容易搞混',
+  },
+  {
+    id: 'dog', label: '狗狗', matrix: MATRICES.deutan, blur: 0.004, sat: 0.85,
+    desc: '大致像紅綠色盲，看得出藍和黃，畫面也比人模糊（示意）',
+  },
+  {
+    id: 'cat', label: '貓咪', matrix: MATRICES.deutan, blur: 0.007, sat: 0.6,
+    desc: '顏色更淡、更模糊，主要分得出藍和黃綠（示意）',
+  },
+];
+
+// 按鈕上的小色點：讓每個模式先「預覽」紅、綠、藍、黃看起來的樣子
+const SWATCH_COLORS = ['#e53935', '#43a047', '#1e88e5', '#fdd835'];
+
+// ---- 給按鈕色點用的小工具（和 shader 裡的算法一樣） ----
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function linearToSrgb(c) {
+  c = Math.min(1, Math.max(0, c));
+  return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
+function simulateHex(hex, mode, strength = 1) {
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => srgbToLinear(v / 255));
+  const m = mode.matrix;
+  let sim = [0, 1, 2].map(r =>
+    Math.min(1, Math.max(0, m[r * 3] * rgb[0] + m[r * 3 + 1] * rgb[1] + m[r * 3 + 2] * rgb[2])));
+  const y = 0.2126 * sim[0] + 0.7152 * sim[1] + 0.0722 * sim[2];
+  sim = sim.map(v => y + (v - y) * mode.sat);
+  const out = rgb.map((v, i) => v + (sim[i] - v) * strength);
+  return 'rgb(' + out.map(v => Math.round(linearToSrgb(v) * 255)).join(',') + ')';
+}
+
+</script>
+<script>
+// shaders.js
+// 在 GPU 上一次處理整個畫面，手機才跑得順
+// 用字串放在 JS 裡，這樣直接開 index.html 也讀得到（不用 loadShader 另外抓檔案）
+
+const VERT = `
+attribute vec3 aPosition;
+attribute vec2 aTexCoord;
+varying vec2 vTexCoord;
+
+void main() {
+  // p5 的 rect 給的是 0~1 的座標，轉成 -1~1 鋪滿整個畫布
+  vec4 p = vec4(aPosition, 1.0);
+  p.xy = p.xy * 2.0 - 1.0;
+  gl_Position = p;
+  // 上下翻轉，讓圖片和鏡頭畫面是正的
+  vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);
+}
+`;
+
+const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+varying vec2 vTexCoord;
+
+uniform sampler2D uTex;   // 鏡頭畫面或圖片
+uniform mat3 uMat;        // 色覺模擬矩陣（線性 RGB）
+uniform float uStrength;  // 0 = 正常，1 = 完全套用
+uniform float uSat;       // 飽和度
+uniform vec2 uBlur;       // 模糊一步的距離（貼圖座標），0 代表不模糊
+uniform vec2 uScale;      // 讓畫面填滿或完整顯示的縮放
+uniform float uMirror;    // 前鏡頭要左右鏡像
+uniform float uSplit;     // 左右對照的分隔位置，-1 代表不對照
+uniform float uLineW;     // 分隔線寬度
+uniform vec3 uBg;         // 圖片外面的底色
+
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 toSRGB(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
+vec3 sampleBlur(vec2 t) {
+  vec2 dx = vec2(uBlur.x, 0.0);
+  vec2 dy = vec2(0.0, uBlur.y);
+  vec3 s = texture2D(uTex, t).rgb * 4.0;
+  s += (texture2D(uTex, t + dx).rgb + texture2D(uTex, t - dx).rgb
+      + texture2D(uTex, t + dy).rgb + texture2D(uTex, t - dy).rgb) * 2.0;
+  s += texture2D(uTex, t + dx + dy).rgb + texture2D(uTex, t - dx - dy).rgb
+     + texture2D(uTex, t + dx - dy).rgb + texture2D(uTex, t - dx + dy).rgb;
+  s += texture2D(uTex, t + 2.0 * dx).rgb + texture2D(uTex, t - 2.0 * dx).rgb
+     + texture2D(uTex, t + 2.0 * dy).rgb + texture2D(uTex, t - 2.0 * dy).rgb;
+  return s / 20.0;
+}
+
+void main() {
+  vec2 uv = vTexCoord;
+  vec2 src = uv;
+  if (uMirror > 0.5) src.x = 1.0 - src.x;
+  vec2 t = (src - 0.5) * uScale + 0.5;
+
+  if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) {
+    gl_FragColor = vec4(uBg, 1.0);
+    return;
+  }
+
+  vec3 orig = texture2D(uTex, t).rgb;
+
+  // 左右對照：左邊原本，右邊模擬
+  if (uSplit >= 0.0) {
+    if (abs(uv.x - uSplit) < uLineW) {
+      gl_FragColor = vec4(1.0, 0.82, 0.25, 1.0);
+      return;
+    }
+    if (uv.x < uSplit) {
+      gl_FragColor = vec4(orig, 1.0);
+      return;
+    }
+  }
+
+  vec3 c = uBlur.x > 0.0 ? sampleBlur(t) : orig;
+  vec3 sim = clamp(uMat * toLinear(c), 0.0, 1.0);
+  float y = dot(sim, vec3(0.2126, 0.7152, 0.0722));
+  sim = mix(vec3(y), sim, uSat);
+
+  vec3 outLin = mix(toLinear(orig), sim, uStrength);
+  gl_FragColor = vec4(toSRGB(outLin), 1.0);
+}
+`;
+
+</script>
+<script>
+// sketch.js
+// p5.js 主程式：開鏡頭、切換模式、把畫面丟給 shader
+// 需要先載入 p5.js、filters.js、shaders.js（見 index.html）
+
+let sh;                 // shader
+let source = null;      // 目前顯示的來源（鏡頭或圖片）
+let sourceIsCamera = false;
+let testImg = null;     // 程式畫出來的測試圖
+let photoImg = null;    // 使用者拍的或選的照片
+
+const cam = { stream: null, video: null, el: null, facing: 'environment', paused: false };
+const state = { mode: 'normal', strength: 100, compare: false, split: 0.5 };
+
+const BG = [0.055, 0.059, 0.071]; // 和 style.css 的 --bg 一樣
+
+// ---------- p5 ----------
+
+function setup() {
+  const stage = document.getElementById('stage');
+  pixelDensity(1); // 手機上用 1 比較順
+  const c = createCanvas(stage.clientWidth, stage.clientHeight, WEBGL);
+  c.parent(stage);
+  c.id('view');
+  noStroke();
+  sh = createShader(VERT, FRAG);
+
+  testImg = makeTestImage();
+  useImage(testImg, '測試圖');
+
+  buildModeButtons();
+  bindTools();
+  bindCompareDrag(c.elt);
+  new ResizeObserver(() => resizeCanvas(stage.clientWidth, stage.clientHeight)).observe(stage);
+
+  restoreState();
+  setMode(state.mode);
+  setCompare(state.compare);
+  showMsg('按「開鏡頭」就能用手機鏡頭即時體驗，也可以先看這張測試圖', 6000);
+}
+
+function draw() {
+  if (!source) return;
+
+  let srcW, srcH;
+  if (sourceIsCamera) {
+    const v = cam.video;
+    if (!v.videoWidth) { background(14, 15, 18); return; }
+    // 手機轉橫轉直時，鏡頭畫面尺寸會變
+    if (v.width !== v.videoWidth || v.height !== v.videoHeight) {
+      v.width = v.videoWidth;
+      v.height = v.videoHeight;
+    }
+    cam.el.width = srcW = v.videoWidth;
+    cam.el.height = srcH = v.videoHeight;
+  } else {
+    srcW = source.width;
+    srcH = source.height;
+  }
+
+  const mode = currentMode();
+  const k = (srcW / srcH) / (width / height);
+  // 鏡頭：填滿畫面（裁掉多的）；圖片：完整顯示（旁邊留底色）
+  let scale;
+  if (sourceIsCamera) scale = k > 1 ? [1 / k, 1] : [1, k];
+  else scale = k > 1 ? [1, k] : [1 / k, 1];
+
+  const blurPx = mode.blur * Math.min(srcW, srcH);
+
+  shader(sh);
+  sh.setUniform('uTex', source);
+  sh.setUniform('uMat', toColumnMajor(mode.matrix));
+  sh.setUniform('uStrength', mode.id === 'normal' ? 0 : state.strength / 100);
+  sh.setUniform('uSat', mode.sat);
+  sh.setUniform('uBlur', [blurPx / srcW, blurPx / srcH]);
+  sh.setUniform('uScale', scale);
+  sh.setUniform('uMirror', sourceIsCamera && cam.facing === 'user' ? 1 : 0);
+  sh.setUniform('uSplit', state.compare ? state.split : -1);
+  sh.setUniform('uLineW', 1.5 / width);
+  sh.setUniform('uBg', BG);
+  rect(0, 0, width, height);
+}
+
+// GLSL 的 mat3 是一欄一欄存的，所以要轉置
+function toColumnMajor(m) {
+  return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+}
+
+function currentMode() {
+  return MODES.find(m => m.id === state.mode) || MODES[0];
+}
+
+// ---------- 鏡頭 ----------
+
+async function startCamera() {
+  if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    showMsg('這個網址不能開鏡頭，要用 https 開（例如 GitHub Pages）\n可以先用「拍照／選照片」');
+    return;
+  }
+  stopCamera();
+  showMsg('正在開鏡頭…');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: cam.facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    const v = cam.video || document.getElementById('camvideo');
+    v.muted = true;
+    v.setAttribute('playsinline', '');
+    v.srcObject = stream;
+    await v.play();
+    if (!v.videoWidth) await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
+    v.width = v.videoWidth;
+    v.height = v.videoHeight;
+
+    cam.stream = stream;
+    cam.video = v;
+    cam.el = wrapVideo(v);
+    cam.paused = false;
+    source = cam.el;
+    sourceIsCamera = true;
+    setLabel(cam.facing === 'user' ? '前鏡頭' : '後鏡頭');
+    updateToolStates();
+    hideMsg();
+  } catch (err) {
+    console.error(err);
+    const tips = {
+      NotAllowedError: '沒有拿到相機權限\n請在瀏覽器允許相機；在 Claude 的預覽頁裡也不能開鏡頭，要放到 GitHub Pages',
+      NotFoundError: '找不到相機',
+      NotReadableError: '相機正在被別的 App 使用，關掉後再試一次',
+      OverconstrainedError: '這支手機沒有這個鏡頭，換一個試試',
+    };
+    showMsg((tips[err.name] || '鏡頭開不起來') + '\n可以先用「拍照／選照片」或測試圖');
+    useImage(photoImg || testImg, photoImg ? '照片' : '測試圖');
+  }
+}
+
+function stopCamera() {
+  if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+  cam.stream = null;
+  if (cam.video) cam.video.srcObject = null;
+}
+
+// 把 <video> 包成 p5.Element 交給 shader
+// 這樣 p5 會直接把影片上傳到 GPU，不會每一格先畫到 2D 畫布，手機上比較順
+// （用 createCapture 也可以，但它會多做一次 2D 複製，而且拿不到「沒權限」的錯誤）
+function wrapVideo(video) {
+  const el = new p5.Element(video);
+  el.setModified = () => {}; // p5 的貼圖程式會呼叫它，p5.Element 本身沒有
+  el.width = video.videoWidth;
+  el.height = video.videoHeight;
+  return el;
+}
+
+function togglePause() {
+  if (!sourceIsCamera || !cam.video) return;
+  cam.paused = !cam.paused;
+  if (cam.paused) cam.video.pause(); else cam.video.play();
+  updateToolStates();
+}
+
+function flipCamera() {
+  cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+  startCamera();
+}
+
+// ---------- 圖片 ----------
+
+function useImage(img, label) {
+  if (!img) return;
+  stopCamera();
+  source = img;
+  sourceIsCamera = false;
+  setLabel(label);
+  updateToolStates();
+}
+
+function loadPhoto(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  loadImage(url, img => {
+    URL.revokeObjectURL(url);
+    // 手機照片很大，縮小一點，GPU 才吃得下也比較省電
+    const maxSide = 1600;
+    if (Math.max(img.width, img.height) > maxSide) {
+      if (img.width >= img.height) img.resize(maxSide, 0); else img.resize(0, maxSide);
+    }
+    photoImg = img;
+    useImage(photoImg, '照片');
+    hideMsg();
+  }, () => showMsg('這張照片讀不出來，換一張試試'));
+}
+
+// 程式畫的測試圖：上面是色點圖（類似色盲檢查圖的示意），下面是色票和彩虹條
+function makeTestImage() {
+  const W = 900, H = 1200;
+  const g = createGraphics(W, H);
+  g.pixelDensity(1);
+  g.background('#f4f1ea');
+  g.textFont('"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif');
+  g.textAlign(CENTER, CENTER);
+  g.noStroke();
+
+  g.fill('#22232a');
+  g.textStyle(BOLD);
+  g.textSize(46);
+  g.text('色覺測試圖', W / 2, 70);
+
+  // 先在另一張圖上寫數字，當作遮罩
+  const cx = W / 2, cy = 450, R = 320;
+  const mask = createGraphics(W, H);
+  mask.pixelDensity(1);
+  mask.background(0);
+  mask.fill(255);
+  mask.textAlign(CENTER, CENTER);
+  mask.textStyle(BOLD);
+  mask.textSize(420);
+  mask.text('5', cx, cy + 20);
+  mask.loadPixels();
+
+  const fg = ['#d9784a', '#e08a55', '#cf6a3c', '#e3955f', '#d27d4f'];
+  const bgc = ['#9aa75a', '#8f9d4f', '#a8b06a', '#b3a95e', '#7f9a55', '#a3a254'];
+  randomSeed(7);
+  const dots = [];
+  for (let i = 0; i < 9000 && dots.length < 1500; i++) {
+    const r = random(6, 15);
+    const a = random(TWO_PI), d = sqrt(random()) * (R - r);
+    const x = cx + cos(a) * d, y = cy + sin(a) * d;
+    let ok = true;
+    for (const o of dots) {
+      if ((o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r + 2) ** 2) { ok = false; break; }
+    }
+    if (!ok) continue;
+    dots.push({ x, y, r });
+    const inside = mask.pixels[(Math.round(y) * W + Math.round(x)) * 4] > 128;
+    g.fill(random(inside ? fg : bgc));
+    g.circle(x, y, r * 2);
+  }
+  mask.remove();
+
+  // 色票
+  const names = ['紅', '橙', '黃', '綠', '青', '藍', '紫'];
+  const cols = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa'];
+  const step = W / (names.length + 1);
+  g.textStyle(NORMAL);
+  g.textSize(30);
+  names.forEach((n, i) => {
+    const x = step * (i + 1);
+    g.fill(cols[i]);
+    g.circle(x, 860, 86);
+    g.fill('#22232a');
+    g.text(n, x, 930);
+  });
+
+  // 彩虹條
+  g.colorMode(HSB, 360, 100, 100);
+  for (let x = 60; x < W - 60; x++) {
+    g.fill(map(x, 60, W - 60, 0, 330), 85, 95);
+    g.rect(x, 990, 1.5, 90);
+  }
+  g.colorMode(RGB, 255);
+
+  g.fill('#6b6c73');
+  g.textSize(24);
+  g.text('示意用，不能當正式的色盲檢查', W / 2, 1130);
+
+  const img = g.get(); // 轉成 p5.Image，GPU 只需要上傳一次
+  g.remove();
+  return img;
+}
+
+// ---------- 介面 ----------
+
+function buildModeButtons() {
+  const box = document.getElementById('modes');
+  box.innerHTML = MODES.map(m => `
+    <button type="button" class="mode" data-id="${m.id}" aria-pressed="false">
+      <span class="name">${m.label}</span>
+      <span class="dots">${SWATCH_COLORS.map(c => `<i style="background:${simulateHex(c, m)}"></i>`).join('')}</span>
+    </button>`).join('');
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.mode');
+    if (b) setMode(b.dataset.id);
+  });
+}
+
+function setMode(id) {
+  state.mode = id;
+  const mode = currentMode();
+  document.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+  document.getElementById('desc').textContent = mode.desc;
+  document.getElementById('tagR').textContent = mode.label;
+  document.getElementById('strengthRow').hidden = id === 'normal';
+}
+
+function setCompare(on) {
+  state.compare = on;
+  document.getElementById('btnCompare').setAttribute('aria-pressed', String(on));
+  document.getElementById('tagL').hidden = !on;
+  document.getElementById('tagR').hidden = !on;
+}
+
+function bindTools() {
+  document.getElementById('btnCam').addEventListener('click', startCamera);
+  document.getElementById('btnFlip').addEventListener('click', flipCamera);
+  document.getElementById('btnPause').addEventListener('click', togglePause);
+  document.getElementById('btnCompare').addEventListener('click', () => setCompare(!state.compare));
+  document.getElementById('btnTest').addEventListener('click', () => { useImage(testImg, '測試圖'); hideMsg(); });
+  document.getElementById('photo').addEventListener('change', e => {
+    loadPhoto(e.target.files[0]);
+    e.target.value = '';
+  });
+  const s = document.getElementById('strength');
+  const out = document.getElementById('strengthOut');
+  s.value = state.strength;
+  const onStrength = () => {
+    state.strength = Number(s.value);
+    out.textContent = state.strength + '%';
+  };
+  s.addEventListener('input', onStrength);
+  onStrength();
+}
+
+function updateToolStates() {
+  document.getElementById('btnFlip').disabled = !sourceIsCamera;
+  const p = document.getElementById('btnPause');
+  p.disabled = !sourceIsCamera;
+  p.textContent = cam.paused ? '繼續' : '暫停';
+  document.getElementById('btnCam').setAttribute('aria-pressed', String(sourceIsCamera));
+}
+
+// 對照模式下，在畫面上拖曳可以移動分隔線
+function bindCompareDrag(canvasEl) {
+  let dragging = false;
+  const move = e => {
+    if (!state.compare || !dragging) return;
+    const r = canvasEl.getBoundingClientRect();
+    state.split = Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width));
+    document.getElementById('stage').style.setProperty('--split', state.split * 100 + '%');
+  };
+  canvasEl.addEventListener('pointerdown', e => { dragging = true; canvasEl.setPointerCapture(e.pointerId); move(e); });
+  canvasEl.addEventListener('pointermove', move);
+  canvasEl.addEventListener('pointerup', () => { dragging = false; });
+  canvasEl.addEventListener('pointercancel', () => { dragging = false; });
+}
+
+function setLabel(t) {
+  document.getElementById('srcLabel').textContent = t;
+}
+
+let msgTimer;
+function showMsg(text, ms) {
+  const m = document.getElementById('msg');
+  m.textContent = text;
+  m.hidden = false;
+  clearTimeout(msgTimer);
+  if (ms) msgTimer = setTimeout(hideMsg, ms);
+}
+function hideMsg() {
+  document.getElementById('msg').hidden = true;
+}
+
+// 在 Claude 預覽裡改版時保留目前的選擇（在 GitHub Pages 上不會用到）
+function restoreState() {
+  const hot = window.claude && window.claude.hot;
+  if (!hot) return;
+  hot.snapshot(() => ({ mode: state.mode, strength: state.strength, compare: state.compare }));
+  const d = hot.data || {};
+  if (d.mode) state.mode = d.mode;
+  if (typeof d.strength === 'number') {
+    state.strength = d.strength;
+    document.getElementById('strength').value = d.strength;
+    document.getElementById('strengthOut').textContent = d.strength + '%';
+  }
+  if (typeof d.compare === 'boolean') state.compare = d.compare;
+}
+
+</script>
 </body>
 </html>
